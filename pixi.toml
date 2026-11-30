@@ -25,6 +25,8 @@ pip = "*"
 # Same pin as the scanpy module: the TSV writers are the same code in both, so
 # they must be the same polars (see src/writers._write_tsv).
 polars = ">=1,<2"
+# knn --connectivities snn: igraph's Jaccard index (Seurat's SNN, the same graph as the other kNN modules)
+python-igraph = ">=0.11,<2"
 
 [pypi-dependencies]
 rapids-singlecell-cu13 = { version = "==0.16.1", extras = ["rapids"] }

@@ -65,6 +65,17 @@ def test_snn_connectivities_is_seurats_jaccard():
     assert (np.diag(got) == 1).all()
 
 
+
+def test_snn_counts_a_neighbour_at_distance_zero():
+    """A duplicate cell is stored at distance 0: it is a neighbour, so it counts in the
+    neighbour sets even though the stored value is zero."""
+    from knn import snn_connectivities
+    d = sp.csr_matrix((np.array([0.0, 1.0, 0.0, 1.0, 1.0, 1.0]),
+                       (np.array([0, 0, 1, 1, 2, 2]), np.array([1, 2, 0, 2, 0, 1]))), shape=(3, 3))
+    assert d.nnz == 6                       # the zeros are stored
+    np.testing.assert_allclose(snn_connectivities(d).toarray(), np.ones((3, 3)))
+
+
 def test_connectivities_snn_changes_weights_not_neighbours(monkeypatch, tmp_path, pcas_tsv):
     import numpy as np
     native = read_graph(_run(monkeypatch, tmp_path / "n", pcas_tsv))
