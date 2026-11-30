@@ -1,4 +1,9 @@
-"""Phase boundary helper around obkit.logger.
+"""Phase boundary helper around obkit.logger; obkit is optional.
+
+With obkit installed, ``init_logger(dir)`` opens <dir>/obkit-events.jsonl and each
+``phase`` writes a start and an end record. Without it, both are no-ops and the
+module runs the same, unlogged. Import both from here:
+``from phases import init_logger, phase``.
 
 TODO: promote to obkit. This context manager is generic and not specific
 to rapids-singlecell — every omnibenchmark Python module that emits phase
@@ -28,12 +33,23 @@ to no ``attrs`` key in the JSONL record.
 
 from contextlib import contextmanager
 
-from obkit.logger import emit
+try:
+    from obkit.logger import emit, init_logger
+except ImportError:  # obkit not installed: phases are not logged
+    emit = None
+
+    def init_logger(path):
+        pass
+
+__all__ = ["init_logger", "phase"]
 
 
 @contextmanager
 def phase(name):
     attrs = {}  # caller mutates during the block; flushed on end
+    if emit is None:
+        yield attrs
+        return
     emit(name, "start")
     try:
         yield attrs
