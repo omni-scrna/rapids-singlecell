@@ -2,15 +2,12 @@
 
 entrypoints:
   pca: pca.py
-  knn: knn.py
-  cluster: cluster_graph.py # CLUST stage: graph clustering on neighbors_h5
-  cluster_embedding: cluster_embedding.py # rapids extra: clusters from embedding_tsv (no plan stage)
-  # the same scripts under denet (<output_dir>/denet.jsonl, module.log) if it is installed,
-  # unprofiled otherwise: src/prof.py. Files, not `denet pca.py`: ob runs an entrypoint as
-  # a file path, and `denet pca.py` as `python3 denet pca.py`.
   pca-prof: prof-pca.py
+  knn: knn.py
   knn-prof: prof-knn.py
+  cluster: cluster_graph.py # CLUST stage: graph clustering on neighbors_h5
   cluster-prof: prof-cluster.py
+  cluster_embedding: cluster_embedding.py # rapids extra: clusters from embedding_tsv (no plan stage)
   cluster_embedding-prof: prof-cluster_embedding.py
 
 # common code (cli engine + stage schemas) vendored into src/common/.
