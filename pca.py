@@ -33,13 +33,12 @@ import cupyx.scipy.sparse as cusp
 import numpy as np
 import rapids_singlecell as rsc
 import scipy.sparse as sp
-from obkit.logger import init_logger
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # vendored `common` (src/common) + module-local helpers
 from common import cli  # noqa: E402
 from gpu import setup_gpu, to_host  # noqa: E402
 from loaders import load_matrix  # noqa: E402
-from phases import phase  # noqa: E402
+from phases import init_logger, phase  # noqa: E402  (obkit optional: see src/phases.py)
 from writers import Embedding, write_embeddings, write_loadings  # noqa: E402
 
 

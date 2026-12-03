@@ -36,13 +36,12 @@ import sys
 from pathlib import Path
 
 import rapids_singlecell as rsc
-from obkit.logger import init_logger
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # vendored `common` (src/common) + module-local helpers
 from common import cli  # noqa: E402
 from gpu import setup_gpu  # noqa: E402
 from loaders import embedding_to_adata  # noqa: E402
-from phases import phase  # noqa: E402
+from phases import init_logger, phase  # noqa: E402  (obkit optional: see src/phases.py)
 from writers import NeighborGraph, read_embeddings, write_graph  # noqa: E402
 
 
