@@ -2,13 +2,13 @@
 
 entrypoints:
   pca: pca.py
-  pca-prof: prof-pca.py
+  pca-prof: denet --json --gpu run pca.py
   knn: knn.py
-  knn-prof: prof-knn.py
+  knn-prof: denet --json --gpu run knn.py
   cluster: cluster_graph.py # CLUST stage: graph clustering on neighbors_h5
-  cluster-prof: prof-cluster.py
+  cluster-prof: denet --json --gpu run cluster_graph.py
   cluster_embedding: cluster_embedding.py # rapids extra: clusters from embedding_tsv (no plan stage)
-  cluster_embedding-prof: prof-cluster_embedding.py
+  cluster_embedding-prof: denet --json --gpu run cluster_embedding.py
 
 # common code (cli engine + stage schemas) vendored into src/common/.
 # `pixi run -e dev sync` (from this module root) refreshes it.
