@@ -31,6 +31,7 @@ truncated phases by absence of an end record. Empty attrs dicts collapse
 to no ``attrs`` key in the JSONL record.
 """
 
+import contextlib
 from contextlib import contextmanager
 
 try:
@@ -44,12 +45,15 @@ except ImportError:  # obkit not installed: phases are not logged
 __all__ = ["init_logger", "phase"]
 
 
-@contextmanager
 def phase(name):
-    attrs = {}  # caller mutates during the block; flushed on end
     if emit is None:
-        yield attrs
-        return
+        return contextlib.nullcontext({})
+    return _phase(name)
+
+
+@contextmanager
+def _phase(name):
+    attrs = {}  # caller mutates during the block; flushed on end
     emit(name, "start")
     try:
         yield attrs
