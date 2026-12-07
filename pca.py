@@ -63,6 +63,24 @@ SOLVERS = {
 # produced identical replicates is visible in the log instead of inferred.
 SEEDED = {"lanczos", "randomized"}
 
+# n_iter: rsc defaults to 2 power iterations, which leaves O(1) absolute error
+# on the trailing PCs (measured against covariance_eigh: 2.4 at n_iter=2, 0.15
+# at 7, on values of order 1-3). 7 is what sklearn's randomized_svd resolves
+# n_iter="auto" to for this shape -- "a good compromise for PCA" per its own
+# source. n_oversamples: rsc's default.
+HALKO_DEFAULTS = {"n_iter": 7, "n_oversamples": 10}
+
+
+def halko_kwargs(args):
+    """n_iter / n_oversamples for rsc.pp.pca: set for randomized-halko, an error elsewhere."""
+    given = {k: getattr(args, k) for k in HALKO_DEFAULTS if getattr(args, k) is not None}
+    if args.solver != "randomized-halko":
+        if given:
+            raise SystemExit(f"--{next(iter(given))} applies to --solver randomized-halko only, "
+                             f"not {args.solver}")
+        return {}
+    return HALKO_DEFAULTS | given
+
 
 def parse_args():
     # common/cli injects the synced contract; method params are hand-rolled.
@@ -89,6 +107,13 @@ def parse_args():
     # unseeded solver -- benchmark_conda.yaml does, on covariance-eigh.
     p.add_argument("--random_seed", type=int, required=True,
                    help="Seed for reproducibility (only for lanczos/randomized-halko)")
+    # randomized-halko only; unset means the defaults in HALKO_DEFAULTS, and
+    # setting either for another solver is an error (it would be ignored).
+    p.add_argument("--n_iter", type=int, default=None,
+                   help=f"power iterations, randomized-halko only (default {HALKO_DEFAULTS['n_iter']})")
+    p.add_argument("--n_oversamples", type=int, default=None,
+                   help="extra random vectors, randomized-halko only "
+                        f"(default {HALKO_DEFAULTS['n_oversamples']})")
     return p.parse_args()
 
 
@@ -105,13 +130,9 @@ def run_pca(adata, args):
         print(f"  WARNING: --solver {args.solver} ignores --random_seed "
               f"({args.random_seed}); it is deterministic, so a seed sweep "
               "over it yields identical replicates", file=sys.stderr)
-    # n_iter: rsc defaults to 2 power iterations, which leaves O(1) absolute
-    # error on the trailing PCs (measured against covariance_eigh: 2.4 at
-    # n_iter=2, 0.15 at 7, on values of order 1-3). 7 is what sklearn's
-    # randomized_svd resolves n_iter="auto" to for this shape -- "a good
-    # compromise for PCA" per its own source. 
-    # TODO: expose n_iter as a module parameter.
-    kwargs = {"n_iter": 7} if svd_solver == "randomized" else {}
+    kwargs = halko_kwargs(args)
+    if kwargs:
+        print(f"  randomized: {kwargs}")
     rsc.pp.pca(
         adata,
         n_comps=args.n_components,
@@ -127,6 +148,7 @@ def run_pca(adata, args):
 
 def main():
     args = parse_args()
+    halko_kwargs(args)   # reject a misplaced --n_iter before the GPU is touched
     print(f"Full command: {' '.join(sys.argv)}")
     for k in ("output_dir", "name", "normalized_selected_h5", "solver", "n_components", "random_seed"):
         print(f"  {k}: {getattr(args, k)}")
@@ -152,6 +174,7 @@ def main():
         run_pca(adata, args)
         attrs["n_components"] = args.n_components
         attrs["seed_used"] = SOLVERS[args.solver][0] in SEEDED
+        attrs.update(halko_kwargs(args))
 
     with phase("gpu_download"):
         rsc.get.anndata_to_CPU(adata, convert_all=True)
