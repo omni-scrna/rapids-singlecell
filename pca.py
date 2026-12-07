@@ -55,6 +55,10 @@ SOLVERS = {
     "randomized-halko": ("randomized",      SPARSE),
     "full":             ("full",            DENSE),
     "jacobi":           ("jacobi",          DENSE),
+    # rsc's chunked=True: cuML IncrementalPCA over --chunk_size cells at a time,
+    # on either density. rsc ignores svd_solver and the seed there, so it is a
+    # solver of its own here rather than a flag that overrides another one.
+    "incremental":      (None,              None),
 }
 
 # rsc only forwards random_state to these two. covariance_eigh is a deterministic
@@ -69,6 +73,18 @@ SEEDED = {"lanczos", "randomized"}
 # n_iter="auto" to for this shape -- "a good compromise for PCA" per its own
 # source. n_oversamples: rsc's default.
 HALKO_DEFAULTS = {"n_iter": 7, "n_oversamples": 10}
+
+
+def chunk_kwargs(args):
+    """chunked / chunk_size for rsc.pp.pca: --chunk_size is required for incremental, an error elsewhere."""
+    if args.solver != "incremental":
+        if args.chunk_size is not None:
+            raise SystemExit(f"--chunk_size applies to --solver incremental only, not {args.solver}")
+        return {}
+    if args.chunk_size is None or args.chunk_size < args.n_components:
+        raise SystemExit("--solver incremental needs --chunk_size >= --n_components "
+                         f"(got {args.chunk_size})")
+    return {"chunked": True, "chunk_size": args.chunk_size}
 
 
 def halko_kwargs(args):
@@ -109,6 +125,8 @@ def parse_args():
                    help="Seed for reproducibility (only for lanczos/randomized-halko)")
     # randomized-halko only; unset means the defaults in HALKO_DEFAULTS, and
     # setting either for another solver is an error (it would be ignored).
+    p.add_argument("--chunk_size", type=int, default=None,
+                   help="cells per chunk, --solver incremental only (required there)")
     p.add_argument("--n_iter", type=int, default=None,
                    help=f"power iterations, randomized-halko only (default {HALKO_DEFAULTS['n_iter']})")
     p.add_argument("--n_oversamples", type=int, default=None,
@@ -123,16 +141,16 @@ def run_pca(adata, args):
     density = "sparse" if (cusp.issparse(adata.X) or sp.issparse(adata.X)) else "dense"
     print(f"  X: {type(adata.X).__name__} dtype={adata.X.dtype} "
           f"shape={adata.X.shape} density={density}")
-    if density != wants:
+    if wants and density != wants:
         raise SystemExit(f"--solver {args.solver} is {wants}-only but X is {density}; "
                          "rsc would silently run a different solver")
     if svd_solver not in SEEDED:
         print(f"  WARNING: --solver {args.solver} ignores --random_seed "
               f"({args.random_seed}); it is deterministic, so a seed sweep "
               "over it yields identical replicates", file=sys.stderr)
-    kwargs = halko_kwargs(args)
+    kwargs = halko_kwargs(args) | chunk_kwargs(args)
     if kwargs:
-        print(f"  randomized: {kwargs}")
+        print(f"  {args.solver}: {kwargs}")
     rsc.pp.pca(
         adata,
         n_comps=args.n_components,
@@ -148,7 +166,7 @@ def run_pca(adata, args):
 
 def main():
     args = parse_args()
-    halko_kwargs(args)   # reject a misplaced --n_iter before the GPU is touched
+    halko_kwargs(args), chunk_kwargs(args)   # reject misplaced knobs before the GPU is touched
     print(f"Full command: {' '.join(sys.argv)}")
     for k in ("output_dir", "name", "normalized_selected_h5", "solver", "n_components", "random_seed"):
         print(f"  {k}: {getattr(args, k)}")
@@ -174,7 +192,7 @@ def main():
         run_pca(adata, args)
         attrs["n_components"] = args.n_components
         attrs["seed_used"] = SOLVERS[args.solver][0] in SEEDED
-        attrs.update(halko_kwargs(args))
+        attrs.update(halko_kwargs(args) | chunk_kwargs(args))
 
     with phase("gpu_download"):
         rsc.get.anndata_to_CPU(adata, convert_all=True)

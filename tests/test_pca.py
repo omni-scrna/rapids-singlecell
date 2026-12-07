@@ -84,3 +84,24 @@ def test_n_iter_rejected_for_other_solvers(monkeypatch, tmp_path, normalized_h5)
     import pytest
     with pytest.raises(SystemExit, match="randomized-halko only"):
         _run(monkeypatch, tmp_path, normalized_h5, extra=("--n_iter", "7"))
+
+
+def test_incremental(monkeypatch, tmp_path, normalized_h5):
+    """--solver incremental (rsc chunked=True) on sparse and dense input: one row per cell,
+    and close to the exact solver's leading component."""
+    import numpy as np
+    exact = read_embeddings(_run(monkeypatch, tmp_path / "exact", normalized_h5)).matrix
+    for dense in ("false", "true"):
+        out = _run(monkeypatch, tmp_path / dense, normalized_h5, solver="incremental",
+                   extra=("--chunk_size", "500", "--dense", dense))
+        emb = read_embeddings(out).matrix
+        assert emb.shape == exact.shape
+        assert abs(np.corrcoef(emb[:, 0], exact[:, 0])[0, 1]) > 0.99
+
+
+def test_chunk_size_checked(monkeypatch, tmp_path, normalized_h5):
+    import pytest
+    with pytest.raises(SystemExit, match="needs --chunk_size"):
+        _run(monkeypatch, tmp_path, normalized_h5, solver="incremental")
+    with pytest.raises(SystemExit, match="incremental only"):
+        _run(monkeypatch, tmp_path, normalized_h5, extra=("--chunk_size", "500"))
