@@ -75,6 +75,15 @@ SEEDED = {"lanczos", "randomized"}
 HALKO_DEFAULTS = {"n_iter": 7, "n_oversamples": 10}
 
 
+def check_seed(args):
+    """--random_seed is required for a seeded solver and an error for one that cannot use it."""
+    seeded = SOLVERS[args.solver][0] in SEEDED
+    if seeded and args.random_seed is None:
+        raise SystemExit(f"--solver {args.solver} is seeded: pass --random_seed")
+    if not seeded and args.random_seed is not None:
+        raise SystemExit(f"--solver {args.solver} is deterministic and takes no --random_seed")
+
+
 def chunk_kwargs(args):
     """chunked / chunk_size for rsc.pp.pca: --chunk_size is required for incremental, an error elsewhere."""
     if args.solver != "incremental":
@@ -115,14 +124,10 @@ def parse_args():
     p.add_argument("--dtype", type=str, default="input",
                    choices=["input", "float32", "float64"],
                    help="cast the matrix before PCA (input = leave as read)")
-    # TODO: this is required for every solver, but SEEDED says only lanczos
-    # and randomized consume it -- covariance-eigh and the dense path ignore
-    # it entirely. The clustering entrypoints REJECT a seed an algorithm
-    # cannot use; PCA only warns. Make the two consistent (reject here too),
-    # which is a breaking change for any plan passing random_seed to an
-    # unseeded solver -- benchmark_conda.yaml does, on covariance-eigh.
-    p.add_argument("--random_seed", type=int, required=True,
-                   help="Seed for reproducibility (only for lanczos/randomized-halko)")
+    # Required for the seeded solvers, an error for the others (check_seed), as
+    # in the clustering entrypoints: a seed a solver cannot use is rejected.
+    p.add_argument("--random_seed", type=int, default=None,
+                   help="Seed: required for lanczos/randomized-halko, rejected for the other solvers")
     # randomized-halko only; unset means the defaults in HALKO_DEFAULTS, and
     # setting either for another solver is an error (it would be ignored).
     p.add_argument("--chunk_size", type=int, default=None,
@@ -144,11 +149,10 @@ def run_pca(adata, args):
     if wants and density != wants:
         raise SystemExit(f"--solver {args.solver} is {wants}-only but X is {density}; "
                          "rsc would silently run a different solver")
-    if svd_solver not in SEEDED:
-        print(f"  WARNING: --solver {args.solver} ignores --random_seed "
-              f"({args.random_seed}); it is deterministic, so a seed sweep "
-              "over it yields identical replicates", file=sys.stderr)
+    check_seed(args)
     kwargs = halko_kwargs(args) | chunk_kwargs(args)
+    if svd_solver in SEEDED:
+        kwargs["random_state"] = args.random_seed
     if kwargs:
         print(f"  {args.solver}: {kwargs}")
     rsc.pp.pca(
@@ -156,7 +160,6 @@ def run_pca(adata, args):
         n_comps=args.n_components,
         zero_center=True,
         svd_solver=svd_solver,
-        random_state=args.random_seed,
         # dtype is left at rsc's "float32" default on purpose: it casts only the
         # embedding, and sc.pp.pca defaults to float32 too, so the scanpy module
         # emits the same precision. 
@@ -166,7 +169,7 @@ def run_pca(adata, args):
 
 def main():
     args = parse_args()
-    halko_kwargs(args), chunk_kwargs(args)   # reject misplaced knobs before the GPU is touched
+    check_seed(args), halko_kwargs(args), chunk_kwargs(args)   # reject before the GPU is touched
     print(f"Full command: {' '.join(sys.argv)}")
     for k in ("output_dir", "name", "normalized_selected_h5", "solver", "n_components", "random_seed"):
         print(f"  {k}: {getattr(args, k)}")
