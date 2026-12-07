@@ -7,6 +7,7 @@ entrypoints:
   knn-prof: denet knn.py
   cluster: cluster_graph.py # CLUST stage: graph clustering on neighbors_h5
   cluster-prof: denet cluster_graph.py
+  cluster-with-oracle: cluster_with_oracle.py # CLUST stage at --n_clusters (resolution searched)
   cluster_embedding: cluster_embedding.py # rapids extra: clusters from embedding_tsv (no plan stage)
   cluster_embedding-prof: denet cluster_embedding.py
 
