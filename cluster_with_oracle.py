@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""CLUST stage, rapids-singlecell Leiden / Louvain told the number of clusters.
+"""CLUST_O stage, rapids-singlecell Leiden / Louvain told the number of clusters.
 
-Searches the resolution that gives --n_clusters (src/resolution_search.py, the
+Searches the resolution that gives the count in --rawdata_clusters_truth_num (src/resolution_search.py, the
 same schedule as the other modules' cluster-with-oracle) and writes that
 partition, so arms compare at matched granularity. Otherwise as
 cluster_graph.py, whose loading and clustering it reuses. rapids-louvain has
@@ -33,12 +33,14 @@ def parse_args():
     cli.add_stage_args(p, "CLUST")    # --neighbors_h5
     p.add_argument("--method", type=str, required=True,
                    choices=["rapids-leiden", "rapids-louvain"])
-    p.add_argument("--n_clusters", type=int, required=True)
+    p.add_argument("--rawdata_clusters_truth_num", type=Path, required=True,
+                   help="file holding the true number of clusters")
     p.add_argument("--random_seed", type=int, default=None,
                    help="Random seed (required for rapids-leiden; rejected for rapids-louvain)")
     args = p.parse_args()
+    args.n_clusters = int(args.rawdata_clusters_truth_num.read_text().split()[0])
     if args.n_clusters < 1:
-        p.error("--n_clusters must be >= 1")
+        p.error(f"{args.rawdata_clusters_truth_num}: no positive cluster count")
     return args
 
 

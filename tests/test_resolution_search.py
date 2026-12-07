@@ -31,9 +31,10 @@ def test_oracle_hits_a_reachable_count(monkeypatch, tmp_path, neighbors_h5):
     k = len(set(read_labels(_run(monkeypatch, tmp_path / "fixed", neighbors_h5,
                                  "rapids-leiden", resolution=3.0)).values))
     assert k > 2
+    (tmp_path / "truth_num.txt").write_text(f"{k}\n")
     monkeypatch.setattr(sys, "argv", [
         "cluster_with_oracle.py", "--neighbors_h5", str(neighbors_h5), "--method", "rapids-leiden",
-        "--n_clusters", str(k), "--random_seed", "42",
+        "--rawdata_clusters_truth_num", str(tmp_path / "truth_num.txt"), "--random_seed", "42",
         "--output_dir", str(tmp_path / "o"), "--name", "test",
     ])
     from cluster_with_oracle import main
