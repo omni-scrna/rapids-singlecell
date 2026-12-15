@@ -11,5 +11,5 @@ dependencies:
 - pip:
   - rapids-singlecell-cu13[rapids]==0.18.1
   - scanpy>=1.10, <1.13
-  - obkit>=0.0.3, <0.0.4
+  - obkit>=0.2.0, <0.3
   - pytest>=8

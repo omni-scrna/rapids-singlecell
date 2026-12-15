@@ -1,5 +1,10 @@
 #!/usr/bin/env python3
-"""Clustering module (rapids-singlecell-backed) for omnibenchmark.
+"""Graph clustering (rapids-singlecell-backed) for omnibenchmark. Every parameter
+is required (no defaults); --method decides which ones the command line takes:
+
+  method          parameters
+  rapids-leiden   --resolution --random_seed
+  rapids-louvain  --resolution                (rsc louvain has no seed)
 
 Input
 -----
@@ -8,25 +13,23 @@ two CSR matrices + cell_ids).
 
 Output
 ------
-File: {output_dir}/{name}_clusters.tsv
+clusters_tsv:
 
   Header row:    cluster
   Each data row: cell_barcode <TAB> cluster_label
 
 Implementation notes
 --------------------
-- ``--method`` is an opaque token. Currently rapids-leiden and rapids-louvain
-  are the only choices; both are graph-based community detection on the
-  connectivities matrix. Embedding-based methods (kmeans / hdbscan / dbscan)
-  would belong in a separate entrypoint that takes ``--embedding_tsv`` instead
-  (see cluster_embedding.py). Seed handling lives in src/options.py.
+- Both methods are graph-based community detection on the connectivities
+  matrix. Embedding-based methods (kmeans / hdbscan / dbscan) take
+  ``--embedding_tsv`` instead (see cluster_embedding.py).
 - The synthetic ``X = zeros((n_cells, 1))`` is just a stand-in to give
   AnnData a well-formed obs axis; the actual computation runs on
   ``obsp["connectivities"]``. ``obsp["distances"]`` is loaded for
   round-trip fidelity but unused by the graph algorithms.
-- ``random_seed`` is required for leiden. Louvain in rsc has no seed parameter
-  and is non-deterministic; passing ``--random_seed`` for rapids-louvain is
-  rejected to avoid the false impression that the run is seed-controlled.
+- Louvain in rsc has no seed parameter and is non-deterministic, so it
+  takes no ``--random_seed``: a seed it cannot use would give the
+  false impression that the run is seed-controlled.
 """
 
 import argparse
@@ -35,68 +38,66 @@ from pathlib import Path
 
 import numpy as np
 import rapids_singlecell as rsc
-from obkit.logger import init_logger
+from obkit import cli
+from obkit.logger import init_logger, phase
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))  # vendored `common` (src/common) + module-local helpers
-from common import cli  # noqa: E402
+sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local helpers
 from gpu import setup_gpu  # noqa: E402
 from loaders import graph_to_adata  # noqa: E402
-from options import ClusterOptions, build_cluster_opts  # noqa: E402
-from phases import phase  # noqa: E402
 from writers import Labels, read_graph, write_labels  # noqa: E402
 
 
-def parse_args():
-    # common/cli injects the synced contract; method params are hand-rolled.
-    p = argparse.ArgumentParser(description="OmniBenchmark cluster module (rapids-singlecell)")
-    cli.add_base_args(p)              # --output_dir, --name
-    cli.add_stage_args(p, "CLUST")    # --neighbors_h5
-    p.add_argument("--method", type=str, required=True,
-                   choices=["rapids-leiden", "rapids-louvain"],
-                   help="Clustering method token (see module docstring)")
-    p.add_argument("--resolution", type=float, required=True,
-                   help="Resolution parameter (higher -> more, smaller clusters)")
-    # not required here; per-method seed rules are enforced in src/options.py
-    p.add_argument("--random_seed", type=int, default=None,
-                   help="Random seed (required for rapids-leiden; rejected for rapids-louvain)")
-    return p.parse_args()
+# method -> its parameters
+METHODS = {
+    "rapids-leiden": {"resolution": float, "random_seed": int},
+    "rapids-louvain": {"resolution": float},
+}
 
 
-def run_cluster(adata, opts: ClusterOptions):
+def run_cluster(adata, method, args):
     """GPU-only clustering. Pre/post: adata stays on GPU. Mutates in place.
 
     Stores cluster labels in ``adata.obs["cluster"]`` regardless of method,
     so downstream extraction is method-agnostic.
     """
-    if opts.method == "rapids-leiden":
+    if method == "rapids-leiden":
         rsc.tl.leiden(
             adata,
-            resolution=opts.resolution,
+            resolution=args.resolution,
             obsp="connectivities",
-            random_state=opts.random_seed,
+            random_state=args.random_seed,
             key_added="cluster",
         )
-    elif opts.method == "rapids-louvain":
+    elif method == "rapids-louvain":
         rsc.tl.louvain(
             adata,
-            resolution=opts.resolution,
+            resolution=args.resolution,
             obsp="connectivities",
             key_added="cluster",
         )
     else:
-        raise ValueError(f"unknown method: {opts.method!r}")
+        raise ValueError(f"unknown method: {method!r}")
 
 
 def main():
-    args = parse_args()
+    peek = argparse.ArgumentParser(add_help=False)
+    peek.add_argument("--method", choices=METHODS, required=True)
+    method = peek.parse_known_args()[0].method
+    args = (
+        cli.schema("src/common/schema/CLUST.json")
+        .params(method=cli.param(str, choices=list(METHODS)), **METHODS[method])
+        .outputs("clusters_tsv")
+        .parse()
+    )
     print(f"Full command: {' '.join(sys.argv)}")
-    for k in ("output_dir", "name", "neighbors_h5", "method", "resolution", "random_seed"):
-        print(f"  {k}: {getattr(args, k)}")
+    for k, v in vars(args).items():
+        if k not in ("outputs", "from_files"):
+            print(f"  {k}: {v}")
+    for oid, path in args.outputs.items():
+        print(f"  output {oid}: {path}")
 
-    opts = build_cluster_opts(args)
-
-    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
-    init_logger(str(args.output_dir))
+    out = args.outputs["clusters_tsv"]
+    init_logger(dir=str(out.parent))   # obkit-events.jsonl next to the output
 
     setup_gpu()
 
@@ -113,16 +114,15 @@ def main():
         rsc.get.anndata_to_GPU(adata)
 
     with phase("compute") as attrs:
-        run_cluster(adata, opts)
-        attrs["method"] = opts.method
-        attrs["resolution"] = opts.resolution
+        run_cluster(adata, method, args)
+        attrs["method"] = method
+        attrs["resolution"] = args.resolution
 
     with phase("gpu_download"):
         rsc.get.anndata_to_CPU(adata, convert_all=True)
 
     with phase("write") as attrs:
         labels_arr = adata.obs["cluster"].astype(str).to_numpy()
-        out = cli.output_path(args, "clusters_tsv", "_clusters.tsv")
         write_labels(
             Labels(values=labels_arr, row_ids=list(graph.row_ids)),
             out,

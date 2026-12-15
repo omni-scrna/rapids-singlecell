@@ -31,7 +31,7 @@ rapids-singlecell-cu13 = { version = "==0.18.1", extras = ["rapids"] }
 # rsc 0.18.1 imports scanpy.tools._utils._choose_graph, removed in scanpy 1.13.0
 # Drop this pin when moving to rsc 0.19, which should not need it.
 scanpy = ">=1.10,<1.13"
-obkit = ">=0.0.3, <0.0.4"
+obkit = ">=0.2.0,<0.3"  # obkit.cli: the entrypoints' command line
 pytest = ">=8"
 
 [tasks]

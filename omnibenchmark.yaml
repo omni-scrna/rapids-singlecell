@@ -7,7 +7,7 @@ entrypoints:
   knn-prof: denet knn.py
   cluster: cluster_graph.py # CLUST stage: graph clustering on neighbors_h5
   cluster-prof: denet cluster_graph.py
-  cluster_embedding: cluster_embedding.py # rapids extra: clusters from embedding_tsv (no plan stage)
+  cluster_embedding: cluster_embedding.py # CLUST_E stage: clustering on embedding_tsv
   cluster_embedding-prof: denet cluster_embedding.py
 
 # common code (cli engine + stage schemas) vendored into src/common/.
@@ -22,4 +22,4 @@ benchmarks:
   - name: split-stages
     repo: https://github.com/omni-scrna/split-stages-plan
     plan: benchmark_conda.yaml
-    ref: embed-gen
+    ref: api-0.8.0

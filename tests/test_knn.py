@@ -10,8 +10,7 @@ def _run(monkeypatch, tmp_path, pcas_tsv, n_neighbors=15, seed=42):
         "--n_neighbors", str(n_neighbors),
         "--flavor", "rapids",
         "--random_seed", str(seed),
-        "--output_dir", str(tmp_path),
-        "--name", "test",
+        "--output", f"neighbors_h5={tmp_path / 'test_neighbors.h5'}",
     ])
     from knn import main
     main()
