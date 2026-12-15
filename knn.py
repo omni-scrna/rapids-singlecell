@@ -8,7 +8,7 @@ Header = cell_id + dimension names (PC* or dim_*), each data row prefixed by cel
 
 Output
 ------
-File: {output_dir}/{name}_neighbors.h5  (NNG stage output: neighbors_h5)
+neighbors_h5 (NNG stage output):
 
   /distances/{data,indices,indptr,shape}        CSR sparse, n_cells x n_cells
   /connectivities/{data,indices,indptr,shape}   CSR sparse, n_cells x n_cells
@@ -31,33 +31,17 @@ Implementation notes
   brute-force once that token is added.
 """
 
-import argparse
 import sys
 from pathlib import Path
 
 import rapids_singlecell as rsc
-from obkit.logger import init_logger
+from obkit import cli
+from obkit.logger import init_logger, phase
 
-sys.path.insert(0, str(Path(__file__).parent / "src"))  # vendored `common` (src/common) + module-local helpers
-from common import cli  # noqa: E402
+sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local helpers
 from gpu import setup_gpu  # noqa: E402
 from loaders import embedding_to_adata  # noqa: E402
-from phases import phase  # noqa: E402
 from writers import NeighborGraph, read_embeddings, write_graph  # noqa: E402
-
-
-def parse_args():
-    # common/cli injects the synced contract; method params are hand-rolled.
-    p = argparse.ArgumentParser(description="OmniBenchmark kNN module (rapids-singlecell)")
-    cli.add_base_args(p)            # --output_dir, --name
-    cli.add_stage_args(p, "NNG")    # --embedding_tsv
-    p.add_argument("--n_neighbors", type=int, required=True,
-                   help="Number of nearest neighbors")
-    p.add_argument("--flavor", type=str, required=True,
-                   choices=["rapids"],
-                   help="kNN flavor token (see module docstring)")
-    p.add_argument("--random_seed", type=int, required=True, help="Random seed")
-    return p.parse_args()
 
 
 def run_knn(adata, args):
@@ -71,13 +55,25 @@ def run_knn(adata, args):
 
 
 def main():
-    args = parse_args()
+    args = (
+        cli.schema("src/common/schema/NNG.json")
+        .params(
+            n_neighbors=int,
+            flavor=cli.param(str, choices=["rapids"]),   # see module docstring
+            random_seed=int,
+        )
+        .outputs("neighbors_h5")
+        .parse()
+    )
     print(f"Full command: {' '.join(sys.argv)}")
-    for k in ("output_dir", "name", "embedding_tsv", "n_neighbors", "flavor", "random_seed"):
-        print(f"  {k}: {getattr(args, k)}")
+    for k, v in vars(args).items():
+        if k not in ("outputs", "from_files"):
+            print(f"  {k}: {v}")
+    for oid, path in args.outputs.items():
+        print(f"  output {oid}: {path}")
 
-    Path(args.output_dir).mkdir(parents=True, exist_ok=True)
-    init_logger(str(args.output_dir))
+    out = args.outputs["neighbors_h5"]
+    init_logger(dir=str(out.parent))   # obkit-events.jsonl next to the output
 
     setup_gpu()
 
@@ -98,7 +94,6 @@ def main():
         rsc.get.anndata_to_CPU(adata, convert_all=True)
 
     with phase("write") as attrs:
-        out = cli.output_path(args, "neighbors_h5", "_neighbors.h5")
         graph = NeighborGraph(
             distances=adata.obsp["distances"],
             connectivities=adata.obsp["connectivities"],

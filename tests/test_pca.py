@@ -1,6 +1,7 @@
 import sys
 
 import h5py
+import pytest
 
 from writers import read_embeddings
 
@@ -10,19 +11,23 @@ def _n_cells(normalized_h5):
         return int(h5["matrix"]["shape"][1])
 
 
-def _run(monkeypatch, tmp_path, normalized_h5, n_components=20, seed=42):
+def _run(monkeypatch, tmp_path, normalized_h5, n_components=20, solver="covariance-eigh",
+         extra=()):
+    tmp_path.mkdir(parents=True, exist_ok=True)
+    out = tmp_path / "test_embedding.tsv"
     monkeypatch.setattr(sys, "argv", [
         "pca.py",
         "--normalized_selected_h5", str(normalized_h5),
-        "--solver", "covariance-eigh",
+        "--solver", solver,
         "--n_components", str(n_components),
-        "--random_seed", str(seed),
-        "--output_dir", str(tmp_path),
-        "--name", "test",
+        "--dtype", "input",
+        *extra,
+        "--output", f"embedding_tsv={out}",
+        "--output", f"loadings_tsv={tmp_path / 'test_loadings.tsv'}",
     ])
     from pca import main
     main()
-    return tmp_path / "test_embedding.tsv"
+    return out
 
 
 def test_pca_output_shape(monkeypatch, tmp_path, normalized_h5):
@@ -65,3 +70,19 @@ def test_pca_loadings_output(monkeypatch, tmp_path, normalized_h5):
     pcs = [f"PC{i + 1}" for i in range(n_components)]
     assert out.read_text().splitlines()[0].split("\t") == ["cell_id"] + pcs
     assert loadings.read_text().splitlines()[0].split("\t") == ["gene_id"] + pcs
+
+
+def test_pca_seeded_solver(monkeypatch, tmp_path, normalized_h5):
+    out = _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko",
+               extra=("--random_seed", "42"))
+    assert read_embeddings(out).matrix.shape == (_n_cells(normalized_h5), 20)
+
+
+def test_pca_unseeded_solver_rejects_seed(monkeypatch, tmp_path, normalized_h5):
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, tmp_path, normalized_h5, extra=("--random_seed", "42"))
+
+
+def test_pca_seeded_solver_needs_seed(monkeypatch, tmp_path, normalized_h5):
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko")
