@@ -5,13 +5,13 @@ import pytest
 from writers import read_embeddings, read_labels
 
 
-def _run(monkeypatch, tmp_path, pcas_tsv, method, extra_args=()):
+def _run(monkeypatch, tmp_path, pcas_tsv, flavor, extra_args=()):
     tmp_path.mkdir(parents=True, exist_ok=True)
     out = tmp_path / "test_clusters.tsv"
     monkeypatch.setattr(sys, "argv", [
         "cluster_embedding.py",
         "--embedding_tsv", str(pcas_tsv),
-        "--method", method,
+        "--flavor", flavor,
         *extra_args,
         "--output", f"clusters_embedding_tsv={out}",
     ])
@@ -29,7 +29,7 @@ def _check(out, pcas_tsv):
 
 
 def test_kmeans(monkeypatch, tmp_path, pcas_tsv):
-    out = _run(monkeypatch, tmp_path, pcas_tsv, "rapids-kmeans",
+    out = _run(monkeypatch, tmp_path, pcas_tsv, "kmeans",
                extra_args=("--n_clusters", "10", "--random_seed", "42"))
     _check(out, pcas_tsv)
     labels = read_labels(out)
@@ -37,7 +37,7 @@ def test_kmeans(monkeypatch, tmp_path, pcas_tsv):
 
 
 def test_hdbscan(monkeypatch, tmp_path, pcas_tsv):
-    out = _run(monkeypatch, tmp_path, pcas_tsv, "rapids-hdbscan",
+    out = _run(monkeypatch, tmp_path, pcas_tsv, "hdbscan",
                extra_args=("--min_samples", "5", "--min_cluster_size", "30"))
     _check(out, pcas_tsv)
     labels = read_labels(out)
@@ -52,7 +52,7 @@ def test_dbscan(monkeypatch, tmp_path, pcas_tsv):
     # below the closest pair, so every cell came back noise -- and the assert
     # below did not catch it, because read_labels used to infer int64 and
     # `- {"-1"}` never matched the int -1. Hence the string check too.
-    out = _run(monkeypatch, tmp_path, pcas_tsv, "rapids-dbscan",
+    out = _run(monkeypatch, tmp_path, pcas_tsv, "dbscan",
                extra_args=("--eps", "15", "--min_samples", "5"))
     _check(out, pcas_tsv)
     labels = read_labels(out)
@@ -62,15 +62,15 @@ def test_dbscan(monkeypatch, tmp_path, pcas_tsv):
 
 def test_dbscan_missing_eps(monkeypatch, tmp_path, pcas_tsv):
     with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, pcas_tsv, "rapids-dbscan", extra_args=("--min_samples", "5"))
+        _run(monkeypatch, tmp_path, pcas_tsv, "dbscan", extra_args=("--min_samples", "5"))
 
 
 def test_kmeans_missing_n_clusters(monkeypatch, tmp_path, pcas_tsv):
     with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, pcas_tsv, "rapids-kmeans", extra_args=("--random_seed", "42"))
+        _run(monkeypatch, tmp_path, pcas_tsv, "kmeans", extra_args=("--random_seed", "42"))
 
 
 def test_hdbscan_rejects_seed(monkeypatch, tmp_path, pcas_tsv):
     with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, pcas_tsv, "rapids-hdbscan",
+        _run(monkeypatch, tmp_path, pcas_tsv, "hdbscan",
              extra_args=("--min_samples", "5", "--min_cluster_size", "30", "--random_seed", "42"))

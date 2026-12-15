@@ -5,15 +5,15 @@ import pytest
 from writers import read_graph, read_labels
 
 
-def _run(monkeypatch, tmp_path, neighbors_h5, method, resolution=0.5, extra=None):
+def _run(monkeypatch, tmp_path, neighbors_h5, flavor, resolution=0.5, extra=None):
     tmp_path.mkdir(parents=True, exist_ok=True)
     out = tmp_path / "test_clusters.tsv"
     if extra is None:
-        extra = ["--random_seed", "42"] if method == "rapids-leiden" else []
+        extra = ["--random_seed", "42"] if flavor == "leiden" else []
     monkeypatch.setattr(sys, "argv", [
         "cluster_graph.py",
         "--neighbors_h5", str(neighbors_h5),
-        "--method", method,
+        "--flavor", flavor,
         "--resolution", str(resolution),
         *extra,
         "--output", f"clusters_tsv={out}",
@@ -34,28 +34,28 @@ def _check(out, neighbors_h5):
 
 
 def test_leiden(monkeypatch, tmp_path, neighbors_h5):
-    out = _run(monkeypatch, tmp_path, neighbors_h5, "rapids-leiden")
+    out = _run(monkeypatch, tmp_path, neighbors_h5, "leiden")
     _check(out, neighbors_h5)
 
 
 def test_louvain(monkeypatch, tmp_path, neighbors_h5):
-    out = _run(monkeypatch, tmp_path, neighbors_h5, "rapids-louvain")
+    out = _run(monkeypatch, tmp_path, neighbors_h5, "louvain")
     _check(out, neighbors_h5)
 
 
 def test_louvain_rejects_seed(monkeypatch, tmp_path, neighbors_h5):
     with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, neighbors_h5, "rapids-louvain", extra=["--random_seed", "42"])
+        _run(monkeypatch, tmp_path, neighbors_h5, "louvain", extra=["--random_seed", "42"])
 
 
 def test_leiden_needs_seed(monkeypatch, tmp_path, neighbors_h5):
     with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, neighbors_h5, "rapids-leiden", extra=[])
+        _run(monkeypatch, tmp_path, neighbors_h5, "leiden", extra=[])
 
 
 def test_leiden_resolution_affects_n_clusters(monkeypatch, tmp_path, neighbors_h5):
-    out_lo = _run(monkeypatch, tmp_path / "lo", neighbors_h5, "rapids-leiden", resolution=0.2)
-    out_hi = _run(monkeypatch, tmp_path / "hi", neighbors_h5, "rapids-leiden", resolution=1.5)
+    out_lo = _run(monkeypatch, tmp_path / "lo", neighbors_h5, "leiden", resolution=0.2)
+    out_hi = _run(monkeypatch, tmp_path / "hi", neighbors_h5, "leiden", resolution=1.5)
     n_lo = len(set(read_labels(out_lo).values))
     n_hi = len(set(read_labels(out_hi).values))
     assert n_hi > n_lo
