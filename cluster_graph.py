@@ -47,8 +47,7 @@ from loaders import graph_to_adata  # noqa: E402
 from writers import Labels, read_graph, write_labels  # noqa: E402
 
 
-# method -> its parameters
-METHODS = {
+ARGS_BY_METHOD = {
     "rapids-leiden": {"resolution": float, "random_seed": int},
     "rapids-louvain": {"resolution": float},
 }
@@ -60,32 +59,36 @@ def run_cluster(adata, method, args):
     Stores cluster labels in ``adata.obs["cluster"]`` regardless of method,
     so downstream extraction is method-agnostic.
     """
-    if method == "rapids-leiden":
-        rsc.tl.leiden(
-            adata,
-            resolution=args.resolution,
-            obsp="connectivities",
-            random_state=args.random_seed,
-            key_added="cluster",
-        )
-    elif method == "rapids-louvain":
-        rsc.tl.louvain(
-            adata,
-            resolution=args.resolution,
-            obsp="connectivities",
-            key_added="cluster",
-        )
-    else:
-        raise ValueError(f"unknown method: {method!r}")
+    match method:
+        case "rapids-leiden":
+            rsc.tl.leiden(
+                adata,
+                resolution=args.resolution,
+                obsp="connectivities",
+                random_state=args.random_seed,
+                key_added="cluster",
+            )
+        case "rapids-louvain":
+            rsc.tl.louvain(
+                adata,
+                resolution=args.resolution,
+                obsp="connectivities",
+                key_added="cluster",
+            )
+        case _:
+            raise ValueError(f"unknown method: {method!r}")
 
 
 def main():
     peek = argparse.ArgumentParser(add_help=False)
-    peek.add_argument("--method", choices=METHODS, required=True)
+    peek.add_argument("--method", choices=ARGS_BY_METHOD, required=True)
     method = peek.parse_known_args()[0].method
     args = (
         cli.schema("src/common/schema/CLUST.json")
-        .params(method=cli.param(str, choices=list(METHODS)), **METHODS[method])
+        .params(
+            method=cli.param(str, choices=list(ARGS_BY_METHOD)),
+            **ARGS_BY_METHOD[method],
+        )
         .outputs("clusters_tsv")
         .parse()
     )

@@ -57,8 +57,7 @@ from loaders import embedding_to_adata  # noqa: E402
 from writers import Labels, read_embeddings, write_labels  # noqa: E402
 
 
-# method -> its parameters
-METHODS = {
+ARGS_BY_METHOD = {
     "rapids-kmeans": {"n_clusters": int, "random_seed": int},
     "rapids-hdbscan": {"min_samples": int, "min_cluster_size": int},
     "rapids-dbscan": {"eps": float, "min_samples": int},
@@ -67,40 +66,44 @@ METHODS = {
 
 def run_cluster(adata, method, args):
     """GPU-only clustering on obsm["X_pca"]. Mutates adata.obs["cluster"] in place."""
-    if method == "rapids-kmeans":
-        rsc.tl.kmeans(
-            adata,
-            n_clusters=args.n_clusters,
-            use_rep="X_pca",
-            n_pcs=adata.obsm["X_pca"].shape[1],
-            random_state=args.random_seed,
-            key_added="cluster",
-        )
-    elif method == "rapids-hdbscan":
-        model = cuml.cluster.HDBSCAN(
-            min_samples=args.min_samples,
-            min_cluster_size=args.min_cluster_size,
-        )
-        labels = model.fit_predict(adata.obsm["X_pca"])
-        adata.obs["cluster"] = cp.asnumpy(labels).astype(str)
-    elif method == "rapids-dbscan":
-        model = cuml.cluster.DBSCAN(
-            eps=args.eps,
-            min_samples=args.min_samples,
-        )
-        labels = model.fit_predict(adata.obsm["X_pca"])
-        adata.obs["cluster"] = cp.asnumpy(labels).astype(str)
-    else:
-        raise ValueError(f"unknown method: {method!r}")
+    match method:
+        case "rapids-kmeans":
+            rsc.tl.kmeans(
+                adata,
+                n_clusters=args.n_clusters,
+                use_rep="X_pca",
+                n_pcs=adata.obsm["X_pca"].shape[1],
+                random_state=args.random_seed,
+                key_added="cluster",
+            )
+        case "rapids-hdbscan":
+            model = cuml.cluster.HDBSCAN(
+                min_samples=args.min_samples,
+                min_cluster_size=args.min_cluster_size,
+            )
+            labels = model.fit_predict(adata.obsm["X_pca"])
+            adata.obs["cluster"] = cp.asnumpy(labels).astype(str)
+        case "rapids-dbscan":
+            model = cuml.cluster.DBSCAN(
+                eps=args.eps,
+                min_samples=args.min_samples,
+            )
+            labels = model.fit_predict(adata.obsm["X_pca"])
+            adata.obs["cluster"] = cp.asnumpy(labels).astype(str)
+        case _:
+            raise ValueError(f"unknown method: {method!r}")
 
 
 def main():
     peek = argparse.ArgumentParser(add_help=False)
-    peek.add_argument("--method", choices=METHODS, required=True)
+    peek.add_argument("--method", choices=ARGS_BY_METHOD, required=True)
     method = peek.parse_known_args()[0].method
     args = (
         cli.schema("src/common/schema/CLUST_E.json")
-        .params(method=cli.param(str, choices=list(METHODS)), **METHODS[method])
+        .params(
+            method=cli.param(str, choices=list(ARGS_BY_METHOD)),
+            **ARGS_BY_METHOD[method],
+        )
         .outputs("clusters_embedding_tsv")
         .parse()
     )
