@@ -9,6 +9,7 @@ no seed, so the resolution it lands on can change between runs.
 """
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -72,6 +73,9 @@ def main():
         attrs.update(method=opts.method, resolution=hit["resolution"], probes=hit["probes"])
         print(f"  resolution {hit['resolution']:.5g} gives {hit['k']} clusters "
               f"(target {args.n_clusters}), {hit['probes']} runs")
+        # under the -prof entrypoint denet drops this process's output, so the result is also a file
+        Path(args.output_dir, "oracle.json").write_text(
+            json.dumps({"resolution": hit["resolution"], "clusters": hit["k"], "probes": hit["probes"]}))
 
     with phase("write") as attrs:
         out = cli.output_path(args, "clusters_tsv", "_clusters.tsv")
