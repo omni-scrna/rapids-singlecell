@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Graph clustering (rapids-singlecell-backed) for omnibenchmark. Every parameter
-is required (no defaults); --method decides which ones the command line takes:
+is required (no defaults); --flavor decides which ones the command line takes:
 
-  method          parameters
-  rapids-leiden   --resolution --random_seed
-  rapids-louvain  --resolution                (rsc louvain has no seed)
+  flavor   parameters
+  leiden   --resolution --random_seed
+  louvain  --resolution                (rsc louvain has no seed)
 
 Input
 -----
@@ -20,7 +20,7 @@ clusters_tsv:
 
 Implementation notes
 --------------------
-- Both methods are graph-based community detection on the connectivities
+- Both flavors are graph-based community detection on the connectivities
   matrix. Embedding-based methods (kmeans / hdbscan / dbscan) take
   ``--embedding_tsv`` instead (see cluster_embedding.py).
 - The synthetic ``X = zeros((n_cells, 1))`` is just a stand-in to give
@@ -47,20 +47,20 @@ from loaders import graph_to_adata  # noqa: E402
 from writers import Labels, read_graph, write_labels  # noqa: E402
 
 
-ARGS_BY_METHOD = {
-    "rapids-leiden": {"resolution": float, "random_seed": int},
-    "rapids-louvain": {"resolution": float},
+ARGS_BY_FLAVOR = {
+    "leiden": {"resolution": float, "random_seed": int},
+    "louvain": {"resolution": float},
 }
 
 
-def run_cluster(adata, method, args):
+def run_cluster(adata, flavor, args):
     """GPU-only clustering. Pre/post: adata stays on GPU. Mutates in place.
 
-    Stores cluster labels in ``adata.obs["cluster"]`` regardless of method,
-    so downstream extraction is method-agnostic.
+    Stores cluster labels in ``adata.obs["cluster"]`` regardless of flavor,
+    so downstream extraction is flavor-agnostic.
     """
-    match method:
-        case "rapids-leiden":
+    match flavor:
+        case "leiden":
             rsc.tl.leiden(
                 adata,
                 resolution=args.resolution,
@@ -68,7 +68,7 @@ def run_cluster(adata, method, args):
                 random_state=args.random_seed,
                 key_added="cluster",
             )
-        case "rapids-louvain":
+        case "louvain":
             rsc.tl.louvain(
                 adata,
                 resolution=args.resolution,
@@ -76,18 +76,18 @@ def run_cluster(adata, method, args):
                 key_added="cluster",
             )
         case _:
-            raise ValueError(f"unknown method: {method!r}")
+            raise ValueError(f"unknown flavor: {flavor!r}")
 
 
 def main():
     peek = argparse.ArgumentParser(add_help=False)
-    peek.add_argument("--method", choices=ARGS_BY_METHOD, required=True)
-    method = peek.parse_known_args()[0].method
+    peek.add_argument("--flavor", choices=ARGS_BY_FLAVOR, required=True)
+    flavor = peek.parse_known_args()[0].flavor
     args = (
         cli.schema("src/common/schema/CLUST.json")
         .params(
-            method=cli.param(str, choices=list(ARGS_BY_METHOD)),
-            **ARGS_BY_METHOD[method],
+            flavor=cli.param(str, choices=list(ARGS_BY_FLAVOR)),
+            **ARGS_BY_FLAVOR[flavor],
         )
         .outputs("clusters_tsv")
         .parse()
@@ -117,8 +117,8 @@ def main():
         rsc.get.anndata_to_GPU(adata)
 
     with phase("compute") as attrs:
-        run_cluster(adata, method, args)
-        attrs["method"] = method
+        run_cluster(adata, flavor, args)
+        attrs["flavor"] = flavor
         attrs["resolution"] = args.resolution
 
     with phase("gpu_download"):

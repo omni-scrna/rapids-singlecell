@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Embedding-based clustering (rapids-singlecell-backed) for omnibenchmark. Every
-parameter is required (no defaults); --method decides which ones the command
+parameter is required (no defaults); --flavor decides which ones the command
 line takes:
 
-  method          parameters
-  rapids-kmeans   --n_clusters --random_seed
-  rapids-hdbscan  --min_samples --min_cluster_size   (no seed)
-  rapids-dbscan   --eps --min_samples                (no seed)
+  flavor   parameters
+  kmeans   --n_clusters --random_seed
+  hdbscan  --min_samples --min_cluster_size   (no seed)
+  dbscan   --eps --min_samples                (no seed)
 
 Input
 -----
@@ -57,17 +57,17 @@ from loaders import embedding_to_adata  # noqa: E402
 from writers import Labels, read_embeddings, write_labels  # noqa: E402
 
 
-ARGS_BY_METHOD = {
-    "rapids-kmeans": {"n_clusters": int, "random_seed": int},
-    "rapids-hdbscan": {"min_samples": int, "min_cluster_size": int},
-    "rapids-dbscan": {"eps": float, "min_samples": int},
+ARGS_BY_FLAVOR = {
+    "kmeans": {"n_clusters": int, "random_seed": int},
+    "hdbscan": {"min_samples": int, "min_cluster_size": int},
+    "dbscan": {"eps": float, "min_samples": int},
 }
 
 
-def run_cluster(adata, method, args):
+def run_cluster(adata, flavor, args):
     """GPU-only clustering on obsm["X_pca"]. Mutates adata.obs["cluster"] in place."""
-    match method:
-        case "rapids-kmeans":
+    match flavor:
+        case "kmeans":
             rsc.tl.kmeans(
                 adata,
                 n_clusters=args.n_clusters,
@@ -76,14 +76,14 @@ def run_cluster(adata, method, args):
                 random_state=args.random_seed,
                 key_added="cluster",
             )
-        case "rapids-hdbscan":
+        case "hdbscan":
             model = cuml.cluster.HDBSCAN(
                 min_samples=args.min_samples,
                 min_cluster_size=args.min_cluster_size,
             )
             labels = model.fit_predict(adata.obsm["X_pca"])
             adata.obs["cluster"] = cp.asnumpy(labels).astype(str)
-        case "rapids-dbscan":
+        case "dbscan":
             model = cuml.cluster.DBSCAN(
                 eps=args.eps,
                 min_samples=args.min_samples,
@@ -91,18 +91,18 @@ def run_cluster(adata, method, args):
             labels = model.fit_predict(adata.obsm["X_pca"])
             adata.obs["cluster"] = cp.asnumpy(labels).astype(str)
         case _:
-            raise ValueError(f"unknown method: {method!r}")
+            raise ValueError(f"unknown flavor: {flavor!r}")
 
 
 def main():
     peek = argparse.ArgumentParser(add_help=False)
-    peek.add_argument("--method", choices=ARGS_BY_METHOD, required=True)
-    method = peek.parse_known_args()[0].method
+    peek.add_argument("--flavor", choices=ARGS_BY_FLAVOR, required=True)
+    flavor = peek.parse_known_args()[0].flavor
     args = (
         cli.schema("src/common/schema/CLUST_E.json")
         .params(
-            method=cli.param(str, choices=list(ARGS_BY_METHOD)),
-            **ARGS_BY_METHOD[method],
+            flavor=cli.param(str, choices=list(ARGS_BY_FLAVOR)),
+            **ARGS_BY_FLAVOR[flavor],
         )
         .outputs("clusters_embedding_tsv")
         .parse()
@@ -129,8 +129,8 @@ def main():
         rsc.get.anndata_to_GPU(adata)
 
     with phase("compute") as attrs:
-        run_cluster(adata, method, args)
-        attrs["method"] = method
+        run_cluster(adata, flavor, args)
+        attrs["flavor"] = flavor
 
     with phase("gpu_download"):
         rsc.get.anndata_to_CPU(adata, convert_all=True)
