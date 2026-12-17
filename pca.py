@@ -9,6 +9,7 @@ required (no defaults); --solver decides which ones the command line takes:
   randomized-halko  sparse   --random_seed --n_iter --n_oversamples
   full              dense
   jacobi            dense
+  incremental       sparse   --chunk_size (>= --n_components)
 
 Output
 ------
@@ -57,6 +58,9 @@ SOLVERS = {
     "randomized-halko": ("randomized",      "sparse"),
     "full":             ("full",            "dense"),
     "jacobi":           ("jacobi",          "dense"),
+    # rsc chunked=True: cuML IncrementalPCA over chunk_size cells at a time. rsc
+    # ignores svd_solver and the seed there, hence a solver rather than a flag.
+    "incremental":      (None,              "sparse"),
 }
 
 # rsc only forwards random_state to lanczos and randomized: covariance_eigh is a
@@ -69,6 +73,7 @@ ARGS_BY_SOLVER = {
     "randomized-halko": {"random_seed": int, "n_iter": int, "n_oversamples": int},
     "full": {},
     "jacobi": {},
+    "incremental": {"chunk_size": int},
 }
 
 
@@ -76,7 +81,7 @@ def parse_args():
     peek = argparse.ArgumentParser(add_help=False)
     peek.add_argument("--solver", choices=SOLVERS, required=True)
     solver = peek.parse_known_args()[0].solver
-    return (
+    args = (
         cli.schema("src/common/schema/PCA.json")
         .params(
             solver=cli.param(str, choices=list(SOLVERS)),
@@ -87,6 +92,9 @@ def parse_args():
         .outputs("embedding_tsv", "loadings_tsv")
         .parse()
     )
+    if solver == "incremental" and args.chunk_size < args.n_components:
+        raise SystemExit(f"--chunk_size ({args.chunk_size}) must be >= --n_components ({args.n_components})")
+    return args
 
 
 def run_pca(adata, solver, n_components, **solver_opts):
@@ -104,6 +112,8 @@ def run_pca(adata, solver, n_components, **solver_opts):
     kwargs = dict(solver_opts)
     if "random_seed" in kwargs:
         kwargs["random_state"] = kwargs.pop("random_seed")
+    if "chunk_size" in kwargs:
+        kwargs["chunked"] = True
     rsc.pp.pca(
         adata,
         n_comps=n_components,
