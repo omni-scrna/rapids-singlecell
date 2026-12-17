@@ -72,9 +72,11 @@ def test_pca_loadings_output(monkeypatch, tmp_path, normalized_h5):
     assert loadings.read_text().splitlines()[0].split("\t") == ["gene_id"] + pcs
 
 
+HALKO = ("--random_seed", "42", "--n_iter", "7", "--n_oversamples", "10")
+
+
 def test_pca_seeded_solver(monkeypatch, tmp_path, normalized_h5):
-    out = _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko",
-               extra=("--random_seed", "42"))
+    out = _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko", extra=HALKO)
     assert read_embeddings(out).matrix.shape == (_n_cells(normalized_h5), 20)
 
 
@@ -86,3 +88,25 @@ def test_pca_unseeded_solver_rejects_seed(monkeypatch, tmp_path, normalized_h5):
 def test_pca_seeded_solver_needs_seed(monkeypatch, tmp_path, normalized_h5):
     with pytest.raises(SystemExit):
         _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko")
+
+
+def test_n_iter_reaches_the_solver(monkeypatch, tmp_path, normalized_h5):
+    """Same seed, 0 vs 7 power iterations: the embeddings differ, so --n_iter is not dropped."""
+    import numpy as np
+    embs = []
+    for n_iter in ("0", "7"):
+        out = _run(monkeypatch, tmp_path / n_iter, normalized_h5, solver="randomized-halko",
+                   extra=("--random_seed", "42", "--n_iter", n_iter, "--n_oversamples", "10"))
+        embs.append(np.abs(read_embeddings(out).matrix))
+    assert not np.allclose(embs[0], embs[1], atol=1e-3)
+
+
+def test_n_iter_rejected_for_other_solvers(monkeypatch, tmp_path, normalized_h5):
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, tmp_path, normalized_h5, extra=("--n_iter", "7"))
+
+
+def test_halko_needs_n_iter(monkeypatch, tmp_path, normalized_h5):
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko",
+             extra=("--random_seed", "42"))
