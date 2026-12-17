@@ -6,7 +6,7 @@ required (no defaults); --solver decides which ones the command line takes:
   solver            input    parameters (besides --n_components, --dtype)
   covariance-eigh   sparse
   lanczos           sparse   --random_seed
-  randomized-halko  sparse   --random_seed
+  randomized-halko  sparse   --random_seed --n_iter --n_oversamples
   full              dense
   jacobi            dense
 
@@ -50,16 +50,25 @@ from loaders import load_matrix  # noqa: E402
 from writers import Embedding, write_embeddings, write_loadings  # noqa: E402
 
 
-# solver -> (rsc svd_solver, input density it is valid for, seeded). rsc only
-# forwards random_state to lanczos and randomized: covariance_eigh is a
-# deterministic gram+eigh, and the dense path lands in cuml.PCA, which has no
-# random_state at all, so those take no --random_seed.
+# solver -> (rsc svd_solver, input density it is valid for)
 SOLVERS = {
-    "covariance-eigh":  ("covariance_eigh", "sparse", False),
-    "lanczos":          ("lanczos",         "sparse", True),
-    "randomized-halko": ("randomized",      "sparse", True),
-    "full":             ("full",            "dense",  False),
-    "jacobi":           ("jacobi",          "dense",  False),
+    "covariance-eigh":  ("covariance_eigh", "sparse"),
+    "lanczos":          ("lanczos",         "sparse"),
+    "randomized-halko": ("randomized",      "sparse"),
+    "full":             ("full",            "dense"),
+    "jacobi":           ("jacobi",          "dense"),
+}
+
+# rsc only forwards random_state to lanczos and randomized: covariance_eigh is a
+# deterministic gram+eigh, and the dense path lands in cuml.PCA, which has no
+# random_state at all. For randomized, rsc's default of 2 power iterations leaves
+# O(1) error on the trailing PCs (vs covariance_eigh: 2.4 at n_iter=2, 0.15 at 7).
+ARGS_BY_SOLVER = {
+    "covariance-eigh": {},
+    "lanczos": {"random_seed": int},
+    "randomized-halko": {"random_seed": int, "n_iter": int, "n_oversamples": int},
+    "full": {},
+    "jacobi": {},
 }
 
 
@@ -73,34 +82,29 @@ def parse_args():
             solver=cli.param(str, choices=list(SOLVERS)),
             n_components=int,
             dtype=cli.param(str, choices=["input", "float32", "float64"]),
-            **({"random_seed": int} if SOLVERS[solver][2] else {}),
+            **ARGS_BY_SOLVER[solver],
         )
         .outputs("embedding_tsv", "loadings_tsv")
         .parse()
     )
 
 
-def run_pca(adata, solver, n_components, random_seed):
+def run_pca(adata, args):
     """GPU-only PCA, center-only. Pre/post: adata stays on GPU. Mutates in place."""
-    svd_solver, wants, seeded = SOLVERS[solver]
+    solver = args.solver
+    svd_solver, wants = SOLVERS[solver]
     density = "sparse" if (cusp.issparse(adata.X) or sp.issparse(adata.X)) else "dense"
     print(f"  X: {type(adata.X).__name__} dtype={adata.X.dtype} "
           f"shape={adata.X.shape} density={density}")
     if density != wants:
         raise SystemExit(f"solver {solver} is {wants}-only but X is {density}; "
                          "rsc would silently run a different solver")
-    # n_iter: rsc defaults to 2 power iterations, which leaves O(1) absolute
-    # error on the trailing PCs (measured against covariance_eigh: 2.4 at
-    # n_iter=2, 0.15 at 7, on values of order 1-3). 7 is what sklearn's
-    # randomized_svd resolves n_iter="auto" to for this shape -- "a good
-    # compromise for PCA" per its own source. 
-    # TODO: expose n_iter as a module parameter.
-    kwargs = {"n_iter": 7} if svd_solver == "randomized" else {}
-    if seeded:
-        kwargs["random_state"] = random_seed
+    kwargs = {k: getattr(args, k) for k in ARGS_BY_SOLVER[solver]}
+    if "random_seed" in kwargs:
+        kwargs["random_state"] = kwargs.pop("random_seed")
     rsc.pp.pca(
         adata,
-        n_comps=n_components,
+        n_comps=args.n_components,
         zero_center=True,
         svd_solver=svd_solver,
         # dtype is left at rsc's "float32" default on purpose: it casts only the
@@ -139,9 +143,10 @@ def main():
         rsc.get.anndata_to_GPU(adata)
 
     with phase("compute") as attrs:
-        run_pca(adata, solver, args.n_components, getattr(args, "random_seed", None))
+        run_pca(adata, args)
         attrs["solver"] = solver
         attrs["n_components"] = args.n_components
+        attrs.update({k: getattr(args, k) for k in ARGS_BY_SOLVER[solver]})
 
     with phase("gpu_download"):
         rsc.get.anndata_to_CPU(adata, convert_all=True)
