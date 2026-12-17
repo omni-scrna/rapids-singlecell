@@ -110,3 +110,23 @@ def test_halko_needs_n_iter(monkeypatch, tmp_path, normalized_h5):
     with pytest.raises(SystemExit):
         _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko",
              extra=("--random_seed", "42"))
+
+
+def test_incremental(monkeypatch, tmp_path, normalized_h5):
+    """--solver incremental (rsc chunked=True): one row per cell, leading PC close to the exact solver's."""
+    import numpy as np
+    exact = read_embeddings(_run(monkeypatch, tmp_path / "exact", normalized_h5)).matrix
+    out = _run(monkeypatch, tmp_path / "inc", normalized_h5, solver="incremental",
+               extra=("--chunk_size", "500"))
+    emb = read_embeddings(out).matrix
+    assert emb.shape == exact.shape
+    assert abs(np.corrcoef(emb[:, 0], exact[:, 0])[0, 1]) > 0.99
+
+
+def test_chunk_size_checked(monkeypatch, tmp_path, normalized_h5):
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, tmp_path, normalized_h5, solver="incremental")
+    with pytest.raises(SystemExit):
+        _run(monkeypatch, tmp_path, normalized_h5, extra=("--chunk_size", "500"))
+    with pytest.raises(SystemExit, match="must be >= --n_components"):
+        _run(monkeypatch, tmp_path, normalized_h5, solver="incremental", extra=("--chunk_size", "5"))
