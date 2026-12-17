@@ -80,14 +80,15 @@ def test_pca_seeded_solver(monkeypatch, tmp_path, normalized_h5):
     assert read_embeddings(out).matrix.shape == (_n_cells(normalized_h5), 20)
 
 
-def test_pca_unseeded_solver_rejects_seed(monkeypatch, tmp_path, normalized_h5):
-    with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, normalized_h5, extra=("--random_seed", "42"))
-
-
-def test_pca_seeded_solver_needs_seed(monkeypatch, tmp_path, normalized_h5):
-    with pytest.raises(SystemExit):
-        _run(monkeypatch, tmp_path, normalized_h5, solver="randomized-halko")
+def test_seed_only_where_used(monkeypatch, tmp_path, normalized_h5, capsys):
+    """lanczos and randomized-halko require --random_seed, the other solvers reject it."""
+    needs = {"randomized-halko": ("--n_iter", "7", "--n_oversamples", "10"), "incremental": ("--chunk_size", "500")}
+    for solver, seeded in [("covariance-eigh", False), ("lanczos", True), ("randomized-halko", True),
+                           ("full", False), ("jacobi", False), ("incremental", False)]:
+        seed = () if seeded else ("--random_seed", "42")
+        with pytest.raises(SystemExit):
+            _run(monkeypatch, tmp_path, normalized_h5, solver=solver, extra=(*needs.get(solver, ()), *seed))
+        assert "--random_seed" in capsys.readouterr().err, solver
 
 
 def test_n_iter_reaches_the_solver(monkeypatch, tmp_path, normalized_h5):
