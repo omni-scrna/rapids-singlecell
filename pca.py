@@ -6,7 +6,7 @@ required (no defaults); --solver decides which ones the command line takes:
   solver            input    parameters (besides --n_components, --dtype)
   covariance-eigh   sparse
   lanczos           sparse   --random_seed
-  randomized-halko  sparse   --random_seed
+  randomized-halko  sparse   --random_seed --n_iter --n_oversamples
   full              dense
   jacobi            dense
 
@@ -61,11 +61,12 @@ SOLVERS = {
 
 # rsc only forwards random_state to lanczos and randomized: covariance_eigh is a
 # deterministic gram+eigh, and the dense path lands in cuml.PCA, which has no
-# random_state at all.
+# random_state at all. For randomized, rsc's default of 2 power iterations leaves
+# O(1) error on the trailing PCs (vs covariance_eigh: 2.4 at n_iter=2, 0.15 at 7).
 ARGS_BY_SOLVER = {
     "covariance-eigh": {},
     "lanczos": {"random_seed": int},
-    "randomized-halko": {"random_seed": int},
+    "randomized-halko": {"random_seed": int, "n_iter": int, "n_oversamples": int},
     "full": {},
     "jacobi": {},
 }
@@ -98,17 +99,9 @@ def run_pca(adata, args):
     if density != wants:
         raise SystemExit(f"solver {solver} is {wants}-only but X is {density}; "
                          "rsc would silently run a different solver")
-    # n_iter: rsc defaults to 2 power iterations, which leaves O(1) absolute
-    # error on the trailing PCs (measured against covariance_eigh: 2.4 at
-    # n_iter=2, 0.15 at 7, on values of order 1-3). 7 is what sklearn's
-    # randomized_svd resolves n_iter="auto" to for this shape -- "a good
-    # compromise for PCA" per its own source. 
-    # TODO: expose n_iter as a module parameter.
     kwargs = {k: getattr(args, k) for k in ARGS_BY_SOLVER[solver]}
     if "random_seed" in kwargs:
         kwargs["random_state"] = kwargs.pop("random_seed")
-    if svd_solver == "randomized":
-        kwargs["n_iter"] = 7
     rsc.pp.pca(
         adata,
         n_comps=args.n_components,
