@@ -12,6 +12,7 @@ environment file for the plan to point at:
 | 0.16.1 | `envs/rapids-singlecell-0.16.1.yaml` | `rsc-0-16-1` | `pixi run -e test-0-16-1 tests` |
 | 0.17.0 | `envs/rapids-singlecell-0.17.0.yaml` | `rsc-0-17-0` | `pixi run -e test-0-17-0 tests` |
 | 0.18.1 | `envs/rapids-singlecell-0.18.1.yaml` | `rsc-0-18-1` (also `default`) | `pixi run tests` |
+| 0.19.0rc3 (draft) | `envs/rapids-singlecell-0.19.0rc3.yaml` | `rsc-0-19-0rc3` | `pixi run -e test-0-19-0rc3 tests` |
 
 The entrypoints never call `rsc.pp.*` / `rsc.tl.*` directly. They go through
 `src/rsc_api.py`, which reads `rapids_singlecell.__version__` at runtime and renames
@@ -23,7 +24,11 @@ The same `--random_seed` does not give the same numbers on 0.16 and on 0.17+:
 0.17 replaced `random_state` with `rng`, and the two seed the GPU libraries
 differently (see the comment on `RENAMED`).
 
-`pixi run export-env` regenerates the three environment files.
+0.19 is a release candidate and its environment is a draft. It needs no renames,
+but it is a different computation from 0.18 (native Leiden, for one); see
+`NOT_ADAPTED_0_19` in `src/rsc_api.py`.
+
+`pixi run export-env` regenerates the environment files.
 
 ## Tests
 

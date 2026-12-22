@@ -27,10 +27,7 @@ pip = "*"
 polars = ">=1,<2"
 
 [pypi-dependencies]
-# rapids-singlecell itself is pinned per environment, below.
-# rsc 0.18.1 imports scanpy.tools._utils._choose_graph, removed in scanpy 1.13.0
-# Drop this pin when moving to rsc 0.19, which should not need it.
-scanpy = ">=1.10,<1.13"
+# rapids-singlecell and scanpy are pinned per environment, below.
 obkit = ">=0.2.0,<0.3"  # obkit.cli: the entrypoints' command line
 
 [tasks]
@@ -40,12 +37,24 @@ check = "python check.py"
 # a read of its release notes against rsc_api.RENAMED; export-env picks it up.
 [feature.rsc-0-16-1.pypi-dependencies]
 rapids-singlecell-cu13 = { version = "==0.16.1", extras = ["rapids"] }
+scanpy = ">=1.10,<1.13"  # these releases import scanpy.tools._utils._choose_graph, gone in scanpy 1.13
 
 [feature.rsc-0-17-0.pypi-dependencies]
 rapids-singlecell-cu13 = { version = "==0.17.0", extras = ["rapids"] }
+scanpy = ">=1.10,<1.13"  # these releases import scanpy.tools._utils._choose_graph, gone in scanpy 1.13
 
 [feature.rsc-0-18-1.pypi-dependencies]
 rapids-singlecell-cu13 = { version = "==0.18.1", extras = ["rapids"] }
+scanpy = ">=1.10,<1.13"  # these releases import scanpy.tools._utils._choose_graph, gone in scanpy 1.13
+
+# DRAFT: a release candidate, nothing here has run on a GPU. 0.19 makes cuGraph
+# optional and tl.louvain (cluster_graph.py) still needs it. It is listed itself
+# (same bound as rsc's `cugraph` extra) because pixi's conda export writes two
+# extras as `[rapidscugraph]`.
+[feature.rsc-0-19-0rc3.pypi-dependencies]
+rapids-singlecell-cu13 = { version = "==0.19.0rc3", extras = ["rapids"] }
+cugraph-cu13 = ">=26.6"
+scanpy = ">=1.10"
 
 # env for quick dev tasks - avoid the GPU runtime deps
 [feature.dev.dependencies]
@@ -74,4 +83,6 @@ rsc-0-17-0 = { features = ["rsc-0-17-0"], solve-group = "rsc-0-17-0" }
 rsc-0-18-1 = { features = ["rsc-0-18-1"], solve-group = "default" }
 test-0-16-1 = { features = ["rsc-0-16-1", "test"], solve-group = "rsc-0-16-1" }
 test-0-17-0 = { features = ["rsc-0-17-0", "test"], solve-group = "rsc-0-17-0" }
+rsc-0-19-0rc3 = { features = ["rsc-0-19-0rc3"], solve-group = "rsc-0-19-0rc3" }
+test-0-19-0rc3 = { features = ["rsc-0-19-0rc3", "test"], solve-group = "rsc-0-19-0rc3" }
 dev = { features = ["dev"], no-default-feature = true }

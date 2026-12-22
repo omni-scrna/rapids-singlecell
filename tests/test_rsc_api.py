@@ -12,11 +12,11 @@ import rsc_api  # noqa: E402
 @pytest.mark.parametrize("func", ["pp.pca", "pp.neighbors", "tl.leiden", "tl.kmeans"])
 def test_adapt_seed_name(func):
     assert rsc_api.adapt(func, {"rng": 42, "x": 1}, "0.16.1") == {"random_state": 42, "x": 1}
-    for version in ("0.17.0", "0.18.0", "0.18.1"):
+    for version in ("0.17.0", "0.18.0", "0.18.1", "0.19.0rc3", "0.19.0"):
         assert rsc_api.adapt(func, {"rng": 42, "x": 1}, version) == {"rng": 42, "x": 1}
 
 
-@pytest.mark.parametrize("version", ["0.15.2", "0.19.0", "0.19.0rc3", "1.0.0"])
+@pytest.mark.parametrize("version", ["0.15.2", "0.20.0", "0.20.0rc1", "1.0.0"])
 def test_adapt_rejects_unsupported_release(version):
     with pytest.raises(SystemExit, match="outside the range"):
         rsc_api.adapt("pp.pca", {}, version)
