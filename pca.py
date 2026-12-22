@@ -47,6 +47,7 @@ from obkit.logger import init_logger, phase
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local helpers
 from gpu import setup_gpu, to_host  # noqa: E402
+import rsc_api  # noqa: E402
 from loaders import load_matrix  # noqa: E402
 from writers import Embedding, write_embeddings, write_loadings  # noqa: E402
 
@@ -111,11 +112,12 @@ def run_pca(adata, solver, n_components, **solver_opts):
                          "rsc would silently run a different solver")
     kwargs = dict(solver_opts)
     if "random_seed" in kwargs:
-        kwargs["random_state"] = kwargs.pop("random_seed")
+        kwargs["rng"] = kwargs.pop("random_seed")
     if "chunk_size" in kwargs:
         kwargs["chunked"] = True
-    rsc.pp.pca(
-        adata,
+    rsc_api.call(
+        "pp.pca",
+        data=adata,
         n_comps=n_components,
         zero_center=True,
         svd_solver=svd_solver,

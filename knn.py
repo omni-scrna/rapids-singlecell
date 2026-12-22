@@ -39,6 +39,7 @@ from obkit import cli
 from obkit.logger import init_logger, phase
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local helpers
+import rsc_api  # noqa: E402
 from gpu import setup_gpu  # noqa: E402
 from loaders import embedding_to_adata  # noqa: E402
 from writers import NeighborGraph, read_embeddings, write_graph  # noqa: E402
@@ -46,11 +47,12 @@ from writers import NeighborGraph, read_embeddings, write_graph  # noqa: E402
 
 def run_knn(adata, args):
     """GPU-only neighbors. Pre/post: adata stays on GPU. Mutates in place."""
-    rsc.pp.neighbors(
-        adata,
+    rsc_api.call(
+        "pp.neighbors",
+        adata=adata,
         n_neighbors=args.n_neighbors,
         use_rep="X_pca",
-        random_state=args.random_seed,
+        rng=args.random_seed,
     )
 
 
