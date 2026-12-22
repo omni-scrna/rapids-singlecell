@@ -89,9 +89,11 @@ def parse_args():
     )
 
 
-def run_pca(adata, args):
-    """GPU-only PCA, center-only. Pre/post: adata stays on GPU. Mutates in place."""
-    solver = args.solver
+def run_pca(adata, solver, n_components, **solver_opts):
+    """GPU-only PCA, center-only. Pre/post: adata stays on GPU. Mutates in place.
+
+    solver_opts are the solver's own parameters, named as in ARGS_BY_SOLVER[solver].
+    """
     svd_solver, wants = SOLVERS[solver]
     density = "sparse" if (cusp.issparse(adata.X) or sp.issparse(adata.X)) else "dense"
     print(f"  X: {type(adata.X).__name__} dtype={adata.X.dtype} "
@@ -99,12 +101,12 @@ def run_pca(adata, args):
     if density != wants:
         raise SystemExit(f"solver {solver} is {wants}-only but X is {density}; "
                          "rsc would silently run a different solver")
-    kwargs = {k: getattr(args, k) for k in ARGS_BY_SOLVER[solver]}
+    kwargs = dict(solver_opts)
     if "random_seed" in kwargs:
         kwargs["random_state"] = kwargs.pop("random_seed")
     rsc.pp.pca(
         adata,
-        n_comps=args.n_components,
+        n_comps=n_components,
         zero_center=True,
         svd_solver=svd_solver,
         # dtype is left at rsc's "float32" default on purpose: it casts only the
@@ -117,6 +119,7 @@ def run_pca(adata, args):
 def main():
     args = parse_args()
     solver = args.solver
+    solver_opts = {k: getattr(args, k) for k in ARGS_BY_SOLVER[solver]}
     print(f"Full command: {' '.join(sys.argv)}")
     for k, v in vars(args).items():
         if k not in ("outputs", "from_files"):
@@ -143,10 +146,10 @@ def main():
         rsc.get.anndata_to_GPU(adata)
 
     with phase("compute") as attrs:
-        run_pca(adata, args)
-        attrs["solver"] = solver
-        attrs["n_components"] = args.n_components
-        attrs.update({k: getattr(args, k) for k in ARGS_BY_SOLVER[solver]})
+        run_pca(adata, solver, args.n_components, **solver_opts)
+        # dict(), not key-by-key: a solver option named like a fixed attr is a
+        # TypeError here instead of silently replacing it in the event log.
+        attrs.update(dict(solver=solver, n_components=args.n_components, **solver_opts))
 
     with phase("gpu_download"):
         rsc.get.anndata_to_CPU(adata, convert_all=True)
