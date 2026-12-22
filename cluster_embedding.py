@@ -52,6 +52,7 @@ from obkit import cli
 from obkit.logger import init_logger, phase
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local helpers
+import rsc_api  # noqa: E402
 from gpu import setup_gpu  # noqa: E402
 from loaders import embedding_to_adata  # noqa: E402
 from writers import Labels, read_embeddings, write_labels  # noqa: E402
@@ -68,12 +69,13 @@ def run_cluster(adata, flavor, args):
     """GPU-only clustering on obsm["X_pca"]. Mutates adata.obs["cluster"] in place."""
     match flavor:
         case "kmeans":
-            rsc.tl.kmeans(
-                adata,
+            rsc_api.call(
+                "tl.kmeans",
+                adata=adata,
                 n_clusters=args.n_clusters,
                 use_rep="X_pca",
                 n_pcs=adata.obsm["X_pca"].shape[1],
-                random_state=args.random_seed,
+                rng=args.random_seed,
                 key_added="cluster",
             )
         case "hdbscan":

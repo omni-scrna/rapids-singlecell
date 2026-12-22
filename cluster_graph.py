@@ -42,6 +42,7 @@ from obkit import cli
 from obkit.logger import init_logger, phase
 
 sys.path.insert(0, str(Path(__file__).parent / "src"))  # module-local helpers
+import rsc_api  # noqa: E402
 from gpu import setup_gpu  # noqa: E402
 from loaders import graph_to_adata  # noqa: E402
 from writers import Labels, read_graph, write_labels  # noqa: E402
@@ -61,16 +62,18 @@ def run_cluster(adata, flavor, args):
     """
     match flavor:
         case "leiden":
-            rsc.tl.leiden(
-                adata,
+            rsc_api.call(
+                "tl.leiden",
+                adata=adata,
                 resolution=args.resolution,
                 obsp="connectivities",
-                random_state=args.random_seed,
+                rng=args.random_seed,
                 key_added="cluster",
             )
         case "louvain":
-            rsc.tl.louvain(
-                adata,
+            rsc_api.call(
+                "tl.louvain",
+                adata=adata,
                 resolution=args.resolution,
                 obsp="connectivities",
                 key_added="cluster",
