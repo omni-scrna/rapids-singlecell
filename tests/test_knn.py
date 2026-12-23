@@ -8,7 +8,6 @@ def _run(monkeypatch, tmp_path, pcas_tsv, n_neighbors=15, seed=42):
         "knn.py",
         "--embedding_tsv", str(pcas_tsv),
         "--n_neighbors", str(n_neighbors),
-        "--flavor", "rapids",
         "--random_seed", str(seed),
         "--output", f"neighbors_h5={tmp_path / 'test_neighbors.h5'}",
     ])
