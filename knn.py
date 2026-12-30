@@ -19,16 +19,15 @@ identity, not on row order. Both sparse matrices share that ordering.
 
 Implementation notes
 --------------------
-- ``--flavor`` selects the ANN backend / precision. ``rapids`` leaves
-  rsc.pp.neighbors at its cuVS default (currently CAGRA, FP32). Add new
-  tokens (rapids-ivf-flat, rapids-brute, ...) to the ``--flavor`` choices
-  to expose other backends.
+- rsc.pp.neighbors runs at its cuVS default (currently CAGRA, FP32). There is
+  no ``--flavor``: with one choice there is nothing to select. To expose other
+  ANN backends later (ivf-flat, brute, ...), add a ``--backend`` parameter.
 - The synthetic ``X = zeros((n_cells, 1))`` is just a stand-in to give
   AnnData a well-formed obs axis; the actual neighbors computation runs
   on ``obsm["X_pca"]`` (use_rep="X_pca").
 - ``random_seed`` is best-effort: only some ANN backends consult it
   (IVF training, for instance). For a fully deterministic graph, prefer
-  brute-force once that token is added.
+  brute-force once such a backend is exposed.
 """
 
 import sys
@@ -59,7 +58,6 @@ def main():
         cli.schema("src/common/schema/NNG.json")
         .params(
             n_neighbors=int,
-            flavor=cli.param(str, choices=["rapids"]),   # see module docstring
             random_seed=int,
         )
         .outputs("neighbors_h5")
